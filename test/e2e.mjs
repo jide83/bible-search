@@ -9,9 +9,9 @@ const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', json:
 const server = createServer((q, r) => {
   const f = q.url.split('?')[0].replace(/^\/app\//, '') || 'index.html';
   try { const b = readFileSync(`docs/${f}`); r.writeHead(200, { 'content-type': types[f.split('.').pop()] }); r.end(b); } catch { r.writeHead(404); r.end(); }
-}).listen(8123);
+}).listen(Number(process.argv[3] || 8123));
 const T = 15000;
-const url = 'http://localhost:8123/app/';
+const url = `http://localhost:${process.argv[3] || 8123}/app/`;
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ ...devices['iPad Pro 11 landscape'], defaultBrowserType: undefined, acceptDownloads: true });
 const hits = { 'Genesis 24': [67, 67, 'Isaac loves Rebekah and is comforted after his mother’s death.'], 'Genesis 29': [18, 20, 'Jacob loves Rachel and serves seven years for her.'], '1 Samuel 1': [4, 8, 'Elkanah gives Hannah a double portion because he loves her.'], 'Song of Solomon 4': [9, 10, 'The bridegroom tells his bride she has ravished his heart.'], 'Hosea 3': [1, 3, 'Hosea is told to love his wife again and buys her back.'] };
@@ -93,7 +93,7 @@ await page.waitForSelector('#results h2');
 assert.equal(seen.length, readBefore); assert.equal(reviews.length, 1);
 assert.match(reviews[0].messages[0].content, /Leave out prayers[\s\S]*at most 3 passages/);
 assert.deepEqual(await page.locator('#results h2, #results h3').allTextContents(), ['Speaking up', 'Genesis 24:67', '1 Samuel 1:4–8', 'Agreeing terms', 'Genesis 29:18–20']);
-await shot('4c-chosen'); await save('chosen');
+await shot('4c-chosen'); assert.equal(await page.locator('blockquote:visible').count(), 0); await page.locator('.verses summary').first().click(); assert.match(await page.locator('blockquote:visible').textContent(), /he loved her/); await save('chosen');
 await page.click('#toggle-all'); assert.equal(await page.locator('article').count(), 5); await page.click('#toggle-all'); assert.equal(await page.locator('article').count(), 3);
 // Chosen books, a declined chapter, pause and continue
 refuse = 'Ruth 2'; delay = 150;

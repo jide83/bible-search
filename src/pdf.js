@@ -38,14 +38,13 @@ export function makePdf(job, chapters, scope, all) {
   if (!found.length) write('No passages matched this description.', {});
   let group = null;
   for (const { ch, m, group: g } of found) {
-    // A reference must never be stranded at the foot of a page, away from its text.
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
-    const keep = doc.splitTextToSize(safe(m.d), width).length * 14 + 5 + 2 * 11 * 1.4;
-    if (g && g !== group) { group = g; write(g, { style: 'bold', size: 15, lead: 1.3, after: 8, keep: keep + 17 }); }
+    // The verses are left out on purpose: the reader looks them up in their own Bible.
+    // Keep each reference on the same page as its description.
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5);
+    const keep = doc.splitTextToSize(safe(m.d), width).length * 10.5 * 1.4 + 2;
+    if (g && g !== group) { if (group) y += 8; group = g; write(g, { style: 'bold', size: 15, lead: 1.3, after: 8, keep: keep + 17 }); }
     write(reference(ch, m), { font: 'helvetica', style: 'bold', size: 11.5, after: 1, keep });
-    write(m.d, { font: 'helvetica', size: 10, color: 60, after: 4, keep: 2 * 11 * 1.4 });
-    const text = ch.verses.slice(m.s - 1, m.e).map((v, i) => v && (m.e > m.s ? `[${m.s + i}] ${v}` : v)).filter(Boolean).join(' ');
-    write(text, { size: 11, after: 18 });
+    write(m.d, { font: 'helvetica', size: 10.5, color: 50, after: 12 });
   }
   const pages = doc.getNumberOfPages();
   for (let p = 1; p <= pages; p++) {

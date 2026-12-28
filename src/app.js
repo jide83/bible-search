@@ -124,7 +124,9 @@ function renderJob(full) {
       if (m.e > m.s) q.append(el('sup', m.s + i));
       q.append(`${v} `);
     });
-    a.append(el('h3', reference(ch, m)), el('p', m.d, 'muted'), q);
+    const more = el('details', null, 'verses');
+    more.append(el('summary', 'Read the passage'), q);
+    a.append(el('h3', reference(ch, m)), el('p', m.d), more);
     if (!group || group === last) return [a];
     last = group;
     return [el('h2', group), a];
@@ -196,6 +198,7 @@ async function start(job) {
   const controller = new AbortController();
   run = { job, controller };
   job.error = ''; job.running = true;
+  renderJob();  // before any waiting, so the paused controls never flash up
   await flush(job);
   await keepAwake();
   renderJob(); renderHistory();

@@ -80,3 +80,6 @@ article sup { font: 600 12px system-ui, sans-serif; color: var(--muted); margin-
 }
 @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
 #review-scope { margin-top: 16px; }
+details.verses { margin: 0; background: none; border: 0; padding: 0; }
+.verses summary { font-weight: 500; font-size: 16px; color: var(--muted); padding: 8px 0; min-height: 40px; }
+article { padding: 16px 0 10px; }
