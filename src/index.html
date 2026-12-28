@@ -59,6 +59,15 @@
         <input id="title" type="text" maxlength="120" required>
         <label for="brief">What to look for in each chapter</label>
         <textarea id="brief" rows="7" maxlength="20000" required></textarea>
+        <fieldset>
+          <legend>How many passages do you want?</legend>
+          <div class="segments" id="limits">
+            <label><input type="radio" name="limit" value="20"><span>Best 20</span></label>
+            <label><input type="radio" name="limit" value="40" checked><span>Best 40</span></label>
+            <label><input type="radio" name="limit" value="80"><span>Best 80</span></label>
+            <label><input type="radio" name="limit" value="0"><span>Every match</span></label>
+          </div>
+        </fieldset>
         <p id="review-scope" class="muted"></p>
         <div class="row">
           <button class="primary big">Start search</button>
@@ -82,8 +91,24 @@
         <button id="stop">Pause</button>
         <button id="resume" class="primary">Continue</button>
         <button id="retry">Try missed chapters again</button>
+        <button id="toggle-all"></button>
+        <button id="again" class="plain">Change and search again</button>
         <button id="delete" class="plain danger">Delete</button>
       </div>
+      <details id="narrow">
+        <summary id="narrow-title">Narrow this down</summary>
+        <form id="narrow-form">
+          <p class="muted">Everything found is compared together. Repeats and weak matches are removed, and the rest are grouped. No chapters are read again.</p>
+          <label for="notes">Anything to keep or leave out? You can speak this too.</label>
+          <textarea id="notes" rows="4" maxlength="20000" placeholder="Leave out prayers to God. Keep people carrying out a task to an exact specification."></textarea>
+          <div class="row">
+            <label for="narrow-limit">Keep at most</label>
+            <input id="narrow-limit" type="number" inputmode="numeric" min="1" max="200" value="40" required>
+            <button class="primary">Choose the strongest</button>
+            <span id="narrow-cost" class="muted"></span>
+          </div>
+        </form>
+      </details>
       <div id="results" aria-live="off"></div>
     </section>
 
@@ -99,7 +124,7 @@
         </div>
         <p id="key-status" role="status"></p>
       </form>
-      <p class="muted">Searches use Claude Haiku 5.5. Bible text: American Standard Version (1901), public domain.</p>
+      <p class="muted">Claude Haiku 5.5 reads the chapters, and Claude Sonnet 5.6 chooses the strongest passages. Bible text: American Standard Version (1901), public domain.</p>
     </section>
   </main>
 </div>

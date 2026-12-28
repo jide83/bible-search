@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { MODEL, buildBriefRequest, buildRequest, cost, flatten, readBrief, reference, results, runJob, shortTitle } from './core.js';
+import { ChapterError, MODEL, buildBriefRequest, buildRequest, buildReviewRequest, cost, flatten, readBrief, readReview, reference, results, reviewCost, runJob, shortTitle, shownResults } from './core.js';
 import { allJobs, deleteJob, saveJob } from './store.js';
 import { makePdf } from './pdf.js';
 
@@ -11,7 +11,8 @@ const getKey = () => localStorage.getItem(KEY) || '';
 
 let books, chapters, jobs = [];
 let shown = null;      // job on screen
-let run = null;        // { job, controller } while a search is going
+let run = null;        // { job, controller, choosing } while a search is going
+let showAll = false;   // show everything found instead of the chosen list
 
 // ---------- API ----------
 const client = (apiKey) => new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 0, timeout: 90_000 });
@@ -38,15 +39,21 @@ function show(view) {
   renderHistory();
   scrollTo(0, 0);
 }
-const showJob = (job) => { shown = job; show('job'); renderJob(true); };
+const showJob = (job) => {
+  shown = job; showAll = false;
+  $('narrow').open = !job.picks && !job.needsPick && !left(job) && results(job, chapters).length > 60;
+  $('notes').value = job.notes || '';
+  $('narrow-limit').value = job.limit || 40;
+  show('job'); renderJob(true);
+};
 
 function renderHistory() {
   $('no-history').hidden = jobs.length > 0;
   $('history').replaceChildren(...jobs.map((job) => {
     const b = el('button');
-    const n = results(job, chapters).length;
-    const state = run?.job === job ? 'Searching' : left(job) ? 'Paused' : new Date(job.created).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-    b.append(el('b', job.title), el('small', `${n} found · ${state}`));
+    const n = shownResults(job, chapters).length;
+    const state = run?.job === job ? (run.choosing ? 'Choosing' : 'Searching') : left(job) || job.needsPick ? 'Paused' : new Date(job.created).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    b.append(el('b', job.title), el('small', `${n} ${job.picks ? 'chosen' : 'found'} · ${state}`));
     b.setAttribute('aria-current', String(shown === job));
     b.onclick = () => showJob(job);
     const li = el('li'); li.append(b); return li;
@@ -63,19 +70,21 @@ function renderJob(full) {
   const job = shown;
   if (!job) return;
   const going = run?.job === job;
-  const found = results(job, chapters);
+  const total = results(job, chapters).length;
+  const found = shownResults(job, chapters, showAll);
+  const choosing = going && run.choosing;
   $('job-theme').textContent = job.title;
   $('job-brief').textContent = job.theme;
   $('job-brief').hidden = job.theme === job.title;
-  const spent = cost(job.usage);
-  $('job-meta').textContent = `${plural(found.length, 'passage')} · ${job.scope} · cost so far $${spent.toFixed(spent < 0.1 ? 3 : 2)}`;
+  const spent = cost(job.usage) + (job.reviewSpent || 0);
+  $('job-meta').textContent = `${job.picks ? `${job.picks.length} chosen from ${total.toLocaleString()} found` : plural(total, 'passage')} · ${job.scope} · cost so far $${spent.toFixed(spent < 0.1 ? 3 : 2)}`;
   const read = job.chapters.length - left(job);
-  $('progress').hidden = !left(job);
+  $('progress').hidden = !left(job) && !choosing;
   $('fill').style.width = `${(read / job.chapters.length) * 100}%`;
   $('bar').setAttribute('aria-valuemax', job.chapters.length);
   $('bar').setAttribute('aria-valuenow', read);
   $('count').textContent = `${read.toLocaleString()} of ${job.chapters.length.toLocaleString()} chapters`;
-  $('now').textContent = going ? (job.last ? `· just read ${job.last}` : '') : '· paused';
+  $('now').textContent = choosing ? `· comparing ${total.toLocaleString()} passages to choose the strongest ${job.limit}. This can take a minute or two.` : going ? (job.last ? `· just read ${job.last}` : '') : '· paused';
   $('awake').textContent = !going ? '' : lock ? 'Keep this app on screen while it searches. If you leave, it picks up where it stopped when you return.'
     : 'Keep this app open and the screen on while it searches. If it is interrupted, it picks up where it stopped.';
 
@@ -85,21 +94,29 @@ function renderJob(full) {
   $('notice').hidden = !note || going;
   $('notice').textContent = note;
   $('stop').hidden = !going;
-  $('resume').hidden = going || !left(job);
+  $('resume').hidden = going || !(left(job) || job.needsPick);
+  $('resume').textContent = left(job) ? 'Continue' : 'Choose the strongest';
   $('resume').disabled = !!run;
   $('retry').hidden = going || !!left(job) || !m.length;
   $('retry').disabled = !!run;
   $('pdf').hidden = !checked(job) || going;
-  $('delete').hidden = going;
+  $('delete').hidden = $('again').hidden = going;
+  $('toggle-all').hidden = going || !job.picks;
+  $('toggle-all').textContent = showAll ? `Show the ${job.picks?.length} chosen` : `Show all ${total.toLocaleString()} found`;
+  $('narrow').hidden = going || !!left(job) || job.needsPick || total < 2;
+  $('narrow-title').textContent = job.picks ? 'Choose again' : 'Narrow this down';
+  $('narrow-form').querySelector('button').disabled = !!run;
+  $('narrow-cost').textContent = `about ${pickCents(total).join('–')}¢`;
 
-  const sig = `${job.id}:${found.length}:${!left(job)}`;
+  const sig = `${job.id}:${found.length}:${!left(job)}:${job.pickedAt}:${showAll}`;
   if (!full && sig === drawn) return;
   drawn = sig;
   if (!found.length) {
     $('results').replaceChildren(el('p', left(job) ? 'Passages will appear here as they are found.' : 'No passages matched. Try describing it more broadly.', 'muted'));
     return;
   }
-  $('results').replaceChildren(...found.map(({ ch, m }) => {
+  let last = null;
+  $('results').replaceChildren(...found.flatMap(({ ch, m, group }) => {
     const a = el('article');
     const q = el('blockquote');
     ch.verses.slice(m.s - 1, m.e).forEach((v, i) => {
@@ -108,7 +125,9 @@ function renderJob(full) {
       q.append(`${v} `);
     });
     a.append(el('h3', reference(ch, m)), el('p', m.d, 'muted'), q);
-    return a;
+    if (!group || group === last) return [a];
+    last = group;
+    return [el('h2', group), a];
   }));
 }
 
@@ -139,6 +158,37 @@ function draw() {
   setTimeout(() => { drawing = false; renderJob(); renderHistory(); }, 200);
 }
 
+// About 90 tokens for each candidate, plus thinking and the written list.
+const pickCents = (n) => {
+  const low = (n * 70 + 900) * 2e-4 + 2, high = (n * 100 + 900) * 2e-4 + 9;
+  return [Math.round(low), Math.round(high)];
+};
+
+async function choose(job, api, controller) {
+  const found = results(job, chapters);
+  if (!found.length) { job.needsPick = false; return; }
+  run.choosing = true;
+  await flush(job);
+  renderJob(); renderHistory();
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await api.messages.stream(buildReviewRequest(job, found), { signal: controller.signal, maxRetries: 2, timeout: 600_000 }).finalMessage();
+      job.reviewSpent = (job.reviewSpent || 0) + reviewCost(res.usage);
+      job.picks = readReview(res, found, job.limit);
+      job.pickedAt = Date.now();
+      job.needsPick = false;
+      showAll = false;
+      return;
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      const c = classify(err);
+      if (attempt < 2 && c.kind !== 'fatal') { await sleep(c.wait || 3000); continue; }
+      job.error = `Every chapter was read, but the strongest passages could not be chosen. ${err instanceof ChapterError || c.kind === 'chapter' ? 'Try again.' : c.message} Everything found is listed below.`;
+      return;
+    }
+  }
+}
+
 async function start(job) {
   if (run) return;
   const key = getKey();
@@ -155,9 +205,10 @@ async function start(job) {
     call: (req) => api.messages.create(req, { signal: controller.signal }),
     onProgress: (i) => { job.last = `${chapters[i].book} ${chapters[i].chapter}`; saveSoon(job); draw(); },
   });
+  if (end.error) job.error = end.error;
+  else if (end === 'finished' && job.needsPick) await choose(job, api, controller);
   run = null;
   job.running = false;
-  if (end.error) job.error = end.error;
   lock?.release();
   await flush(job);
   renderJob(true); renderHistory();
@@ -179,11 +230,13 @@ function estimate() {
   const { list } = pick();
   $('go').disabled = !list.length;
   if (!list.length) { $('estimate').textContent = 'Choose at least one book'; return; }
-  // Measured from the text itself; thinking and answers vary, so show a range.
+  const [low, high] = cents(list);
+  $('estimate').textContent = `${plural(list.length, 'chapter')} · ` + (high < 2 ? 'under 2¢' : `about ${Math.max(1, low)}–${high}¢`);
+}
+// Measured from the text itself; thinking and answers vary, so show a range.
+function cents(list) {
   const chars = list.reduce((n, i) => n + JSON.stringify(buildRequest('', chapters[i])).length, 0);
-  const low = cost({ input: chars / 4, output: list.length * 80 }), high = cost({ input: chars / 3, output: list.length * 500 });
-  $('estimate').textContent = `${plural(list.length, 'chapter')} · ` +
-    (high < 0.02 ? 'under 2¢' : `about ${Math.max(1, Math.round(low * 100))}–${Math.round(high * 100)}¢`);
+  return [cost({ input: chars / 4, output: list.length * 80 }), cost({ input: chars / 3, output: list.length * 500 })].map((c) => Math.round(c * 100));
 }
 
 // ---------- Wiring ----------
@@ -192,6 +245,32 @@ $('open-settings').onclick = () => show('settings');
 $('form').oninput = estimate;
 // Step 1: turn the reader's words into a brief they can check. Nothing is searched yet.
 let draft = null;      // { words, list, label, usage }
+const limitValue = () => Number(document.querySelector('input[name=limit]:checked').value);
+function showReviewScope() {
+  const { list, label } = draft, [lo, hi] = cents(list);
+  const extra = limitValue() ? [3, Math.min(16, 5 + Math.round(list.length / 100))] : [0, 0];
+  $('review-scope').textContent = `${label} · ${plural(list.length, 'chapter')} · about ${Math.max(1, lo) + extra[0]}–${Math.max(2, hi) + extra[1]}¢`;
+}
+$('limits').onchange = showReviewScope;
+$('again').onclick = () => {
+  const job = shown;
+  draft = { words: job.words, list: job.chapters, label: job.scope, usage: { input: 0, output: 0 } };
+  $('theme').value = job.words || job.theme;
+  $('title').value = job.title;
+  $('brief').value = job.theme;
+  $('review-note').textContent = 'Change the description, then search again. The earlier search is kept.';
+  showReviewScope();
+  show('review');
+};
+$('toggle-all').onclick = () => { showAll = !showAll; renderJob(true); };
+$('narrow-form').onsubmit = (e) => {
+  e.preventDefault();
+  const n = Number($('narrow-limit').value);
+  if (run || !(n >= 1)) return;
+  Object.assign(shown, { limit: Math.round(n), notes: $('notes').value.trim(), needsPick: true });
+  $('narrow').open = false;
+  start(shown);
+};
 $('form').onsubmit = async (e) => {
   e.preventDefault();
   const words = $('theme').value.trim();
@@ -219,7 +298,7 @@ $('form').onsubmit = async (e) => {
   $('title').value = out.title;
   $('brief').value = out.brief;
   $('review-note').textContent = note;
-  $('review-scope').textContent = `${label} · ${$('estimate').textContent}`;
+  showReviewScope();
   show('review');
 };
 $('back').onclick = () => show('search');
@@ -230,7 +309,7 @@ $('review-form').onsubmit = async (e) => {
   if (!title || !theme || !draft) return;
   const { words, list, label, usage } = draft;
   draft = null;
-  const job = { id: crypto.randomUUID(), created: Date.now(), title, theme, words, scope: label, chapters: list, done: {}, failed: {}, usage, error: '' };
+  const job = { id: crypto.randomUUID(), created: Date.now(), title, theme, words, scope: label, chapters: list, done: {}, failed: {}, usage, error: '', limit: limitValue(), needsPick: limitValue() > 0 };
   if (run) job.error = 'Another search is running. Continue this one when it finishes.';
   jobs.unshift(job);
   await flush(job);
@@ -241,7 +320,7 @@ $('review-form').onsubmit = async (e) => {
 };
 $('stop').onclick = () => run?.controller.abort();
 $('resume').onclick = () => start(shown);
-$('retry').onclick = () => { shown.failed = {}; start(shown); };
+$('retry').onclick = () => { shown.failed = {}; shown.needsPick = shown.limit > 0; start(shown); };
 $('delete').onclick = async () => {
   const job = shown;
   if (!job || run?.job === job || !confirm('Delete this search and its results?')) return;
@@ -250,7 +329,7 @@ $('delete').onclick = async () => {
   show('search');
 };
 $('pdf').onclick = async () => {
-  const file = makePdf(shown, chapters, shown.scope);
+  const file = makePdf(shown, chapters, shown.scope, showAll);
   // A Home Screen app has no downloads list, so iPad uses the share sheet (Save to Files, Mail, Print).
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file] }); return; } catch (err) { if (err.name === 'AbortError') return; }
@@ -294,6 +373,6 @@ document.addEventListener('visibilitychange', () => { if (run) { if (document.hi
     n.type = 'checkbox'; n.value = i; l.append(n, el('span', b.name)); return l;
   }));
   estimate();
-  const cut = jobs.find((j) => j.running && left(j));  // the app was closed mid-search
+  const cut = jobs.find((j) => j.running && (left(j) || j.needsPick));  // the app was closed mid-search
   if (cut) { showJob(cut); start(cut); } else show(getKey() ? 'search' : 'settings');
 })();

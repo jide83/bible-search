@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildRequest, flatten, readResponse, reference, results, runJob } from '../src/core.js';
+import { buildRequest, buildReviewRequest, flatten, readResponse, readReview, reference, results, runJob } from '../src/core.js';
 const chapters = flatten(JSON.parse(readFileSync(new URL('../docs/bible.json', import.meta.url))));
 const reply = (matches, extra = {}) => ({ stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: JSON.stringify({ matches }) }], usage: { input_tokens: 10, output_tokens: 5 }, ...extra });
 const mk = (n) => ({ theme: 't', chapters: [...Array(n).keys()], done: {}, failed: {}, usage: { input: 0, output: 0 } });
@@ -41,4 +41,14 @@ test('declined and unreadable chapters are reported, not hidden', async () => {
   const job = mk(3);
   await runJob(base(job, async (r) => { const t = r.messages[0].content; if (t.includes('"Genesis 1"')) return reply([], { stop_reason: 'refusal' }); if (t.includes('"Genesis 2"')) return reply([], { stop_reason: 'max_tokens' }); return reply([]); }));
   assert.deepEqual(job.failed, { 0: 'declined', 1: 'incomplete' }); assert.deepEqual(Object.keys(job.done), ['2']);
+});
+test('the limit is enforced even if the review returns too many, repeated or invented picks', () => {
+  const job = { ...mk(1189), limit: 40 };
+  for (let i = 0; i < 325; i++) job.done[i] = [{ s: 1, e: 1, d: 'd' }];
+  const found = results(job, chapters);
+  const picks = [{ id: 0 }, { id: 326 }, ...Array.from({ length: 90 }, (_, k) => ({ id: 325 - (k >> 1), group: k % 2 ? 'A' : 'B', description: 'x' }))];
+  job.picks = readReview({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ picks }) }] }, found, 40);
+  assert.equal(job.picks.length, 40);
+  assert.equal(new Set(job.picks.map((p) => p.i)).size, 40);
+  assert.match(buildReviewRequest(job, found).messages[0].content, /325\. .*[\s\S]*at most 40 passages/);
 });

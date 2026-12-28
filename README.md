@@ -1,6 +1,6 @@
 # Bible Search
 
-A web app for iPad. Describe what you are looking for, and Claude Haiku 5.5 reads each of the 1,189 chapters of the Bible (American Standard Version) separately and lists the passages that match. Results can be saved as a PDF.
+A web app for iPad. Describe what you are looking for, and Claude Haiku 5.5 reads each of the 1,189 chapters of the Bible (American Standard Version) separately. Claude Sonnet 5.6 then compares everything found and keeps the strongest passages, grouped by kind. Results can be saved as a PDF.
 
 ## Install on an iPad
 
