@@ -29,10 +29,10 @@
   <main>
     <section id="view-search" hidden>
       <h1>What are you looking for?</h1>
-      <p class="muted">Describe it in your own words. Every chapter is read on its own against your description.</p>
+      <p class="muted">Say it however it comes to you. Tap the microphone on the iPad keyboard to speak instead of typing.</p>
       <form id="form">
         <label for="theme" class="sr">Description</label>
-        <textarea id="theme" rows="4" maxlength="2000" placeholder="Every time a man expressed love to a woman" required></textarea>
+        <textarea id="theme" rows="6" maxlength="20000" placeholder="I’m thinking about how the Bible can help someone at work, so any passage with instructions a business professional could apply…" required></textarea>
         <fieldset>
           <legend>Where to look</legend>
           <div class="segments">
@@ -44,14 +44,32 @@
           <div id="books" hidden></div>
         </fieldset>
         <div class="row">
-          <button class="primary big" id="go">Search</button>
+          <button class="primary big" id="go">Continue</button>
           <span id="estimate" class="muted"></span>
+        </div>
+        <p id="form-status" role="status" class="muted"></p>
+      </form>
+    </section>
+
+    <section id="view-review" hidden>
+      <h1>Is this what you mean?</h1>
+      <p id="review-note" class="muted"></p>
+      <form id="review-form">
+        <label for="title">Title</label>
+        <input id="title" type="text" maxlength="120" required>
+        <label for="brief">What to look for in each chapter</label>
+        <textarea id="brief" rows="7" maxlength="20000" required></textarea>
+        <p id="review-scope" class="muted"></p>
+        <div class="row">
+          <button class="primary big">Start search</button>
+          <button type="button" id="back">Back to my words</button>
         </div>
       </form>
     </section>
 
     <section id="view-job" hidden>
       <h1 id="job-theme"></h1>
+      <p id="job-brief"></p>
       <p id="job-meta" class="muted"></p>
       <div id="progress" hidden>
         <div class="bar" role="progressbar" aria-label="Chapters read" aria-valuemin="0" id="bar"><i id="fill"></i></div>

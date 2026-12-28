@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { MODEL, buildRequest, cost, flatten, reference, results, runJob } from './core.js';
+import { MODEL, buildBriefRequest, buildRequest, cost, flatten, readBrief, reference, results, runJob, shortTitle } from './core.js';
 import { allJobs, deleteJob, saveJob } from './store.js';
 import { makePdf } from './pdf.js';
 
@@ -32,7 +32,7 @@ function classify(err) {
 
 // ---------- Views ----------
 function show(view) {
-  for (const v of ['search', 'job', 'settings']) $(`view-${v}`).hidden = v !== view;
+  for (const v of ['search', 'review', 'job', 'settings']) $(`view-${v}`).hidden = v !== view;
   if (view !== 'job') shown = null;
   if (view === 'settings') { $('key').value = getKey(); $('key-status').textContent = ''; }
   renderHistory();
@@ -46,7 +46,7 @@ function renderHistory() {
     const b = el('button');
     const n = results(job, chapters).length;
     const state = run?.job === job ? 'Searching' : left(job) ? 'Paused' : new Date(job.created).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-    b.append(el('b', job.theme), el('small', `${n} found · ${state}`));
+    b.append(el('b', job.title), el('small', `${n} found · ${state}`));
     b.setAttribute('aria-current', String(shown === job));
     b.onclick = () => showJob(job);
     const li = el('li'); li.append(b); return li;
@@ -64,7 +64,9 @@ function renderJob(full) {
   if (!job) return;
   const going = run?.job === job;
   const found = results(job, chapters);
-  $('job-theme').textContent = job.theme;
+  $('job-theme').textContent = job.title;
+  $('job-brief').textContent = job.theme;
+  $('job-brief').hidden = job.theme === job.title;
   const spent = cost(job.usage);
   $('job-meta').textContent = `${plural(found.length, 'passage')} · ${job.scope} · cost so far $${spent.toFixed(spent < 0.1 ? 3 : 2)}`;
   const read = job.chapters.length - left(job);
@@ -188,12 +190,47 @@ function estimate() {
 $('new').onclick = () => { show('search'); $('theme').focus(); };
 $('open-settings').onclick = () => show('settings');
 $('form').oninput = estimate;
+// Step 1: turn the reader's words into a brief they can check. Nothing is searched yet.
+let draft = null;      // { words, list, label, usage }
 $('form').onsubmit = async (e) => {
   e.preventDefault();
-  const theme = $('theme').value.trim();
+  const words = $('theme').value.trim();
   const { list, label } = pick();
-  if (!theme || !list.length) return;
-  const job = { id: crypto.randomUUID(), created: Date.now(), theme, scope: label, chapters: list, done: {}, failed: {}, usage: { input: 0, output: 0 }, error: '' };
+  if (!words || !list.length || $('go').disabled) return;
+  const key = getKey();
+  if (!key) { show('settings'); $('key-status').textContent = 'Add your API key first. Your words are still under New search.'; return; }
+  const mine = draft = { words, list, label, usage: { input: 0, output: 0 } };
+  $('go').disabled = true;
+  $('form-status').textContent = 'Reading your description…';
+  let out, note = 'This is how your words were understood. Change anything that is not right.';
+  try {
+    const res = await client(key).messages.create(buildBriefRequest(words), { maxRetries: 2 });
+    mine.usage = { input: res.usage.input_tokens, output: res.usage.output_tokens };
+    out = readBrief(res);
+  } catch (err) {
+    const c = classify(err);
+    if (c.kind === 'fatal') { $('form-status').textContent = c.message; $('go').disabled = false; return; }
+    out = { title: shortTitle(words), brief: words };
+    note = 'Your words could not be tidied up just now, so they are shown as you gave them. You can edit them or search as they are.';
+  }
+  $('go').disabled = false;
+  $('form-status').textContent = '';
+  if (draft !== mine || $('view-search').hidden) return;  // the reader has moved on
+  $('title').value = out.title;
+  $('brief').value = out.brief;
+  $('review-note').textContent = note;
+  $('review-scope').textContent = `${label} · ${$('estimate').textContent}`;
+  show('review');
+};
+$('back').onclick = () => show('search');
+// Step 2: search with the approved brief.
+$('review-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const title = $('title').value.trim(), theme = $('brief').value.trim();
+  if (!title || !theme || !draft) return;
+  const { words, list, label, usage } = draft;
+  draft = null;
+  const job = { id: crypto.randomUUID(), created: Date.now(), title, theme, words, scope: label, chapters: list, done: {}, failed: {}, usage, error: '' };
   if (run) job.error = 'Another search is running. Continue this one when it finishes.';
   jobs.unshift(job);
   await flush(job);

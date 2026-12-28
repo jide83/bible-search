@@ -6,7 +6,9 @@ export const SYSTEM = `You help a Bible reader find passages. You are given one 
 
 Most chapters contain no match, and an empty list is the normal, correct answer for them. Never force a match. A few right passages are worth more than many doubtful ones.
 
-- A passage matches only if the text of this chapter itself shows what the reader described, meeting every part of the description. Loose thematic links, symbolic readings, and things merely implied do not count, unless the reader asks for them.
+- When the reader is looking for an event or a statement, a passage matches only if the text of this chapter shows it, meeting every part of the description. Things merely hinted at do not count.
+- When the reader is looking for guidance on a situation, a passage matches if it teaches, commands or clearly models something a person could act on in that situation, even if the situation is not named. General encouragement that would fit any topic does not count.
+- Loose thematic links and symbolic readings do not count unless the reader asks for them.
 - Use only what is written in this chapter. Do not rely on events told elsewhere.
 - Give the tightest range of verses that contains the match. Report one continuous passage once, not verse by verse. Report separate instances separately.
 - Describe each passage in one short, plain sentence that names who and what, such as "Jacob loves Rachel and serves seven years for her."`;
@@ -31,6 +33,40 @@ export const SCHEMA = {
   required: ['matches'],
   additionalProperties: false,
 };
+
+export const BRIEF_SYSTEM = `A Bible reader has described, often by speaking aloud, what they want to find in the Bible. Their words may ramble, repeat, change direction, or contain mistakes from voice transcription. Turn them into a clear brief. Another reader will be given one chapter at a time with only your brief, and must decide which passages match.
+
+- brief: 1 to 5 plain sentences saying what to look for, and what does and does not count where that would be unclear. Keep every condition, limit and example the reader gave. Where they changed their mind, follow what they settled on. Fix obvious transcription mistakes, especially names. Do not add conditions they did not ask for, narrow the request, or name verses yourself. If their words are already short and clear, keep them almost unchanged.
+- title: a heading of at most 8 words, without a full stop.
+
+Write in the language the reader used.`;
+
+export const BRIEF_SCHEMA = {
+  type: 'object',
+  properties: { title: { type: 'string' }, brief: { type: 'string' } },
+  required: ['title', 'brief'],
+  additionalProperties: false,
+};
+
+export function buildBriefRequest(words) {
+  return {
+    model: MODEL,
+    max_tokens: 8000,
+    system: BRIEF_SYSTEM,
+    output_config: { effort: 'medium', format: { type: 'json_schema', schema: BRIEF_SCHEMA } },
+    messages: [{ role: 'user', content: `<reader_words>\n${words}\n</reader_words>` }],
+  };
+}
+
+export function readBrief(res) {
+  if (res.stop_reason !== 'end_turn') throw new ChapterError('unreadable');
+  let d;
+  try { d = JSON.parse(res.content.filter((b) => b.type === 'text').map((b) => b.text).join('')); } catch { /* handled below */ }
+  if (!d?.title?.trim() || !d?.brief?.trim()) throw new ChapterError('unreadable');
+  return { title: d.title.trim(), brief: d.brief.trim() };
+}
+
+export const shortTitle = (words) => (words.length <= 70 ? words : `${words.slice(0, 67).replace(/\s+\S*$/, '')}…`);
 
 export function flatten(books) {
   return books.flatMap((b, bi) =>

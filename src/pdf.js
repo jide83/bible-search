@@ -25,7 +25,8 @@ export function makePdf(job, chapters, scope) {
   const found = results(job, chapters);
   const missed = Object.keys(job.failed).length;
   const checked = Object.keys(job.done).length;
-  write(job.theme, { style: 'bold', size: 19, lead: 1.25, after: 8 });
+  write(job.title, { style: 'bold', size: 19, lead: 1.25, after: 8 });
+  if (job.theme !== job.title) write(job.theme, { style: 'italic', size: 11, color: 60, after: 6 });
   const date = new Date(job.created).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
   write(`${found.length} ${found.length === 1 ? 'passage' : 'passages'} · ${scope} · ${date} · American Standard Version`,
     { font: 'helvetica', size: 9, color: 100, after: 4 });
@@ -47,6 +48,6 @@ export function makePdf(job, chapters, scope) {
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(130);
     doc.text(`${p} / ${pages}`, W / 2, H - 30, { align: 'center' });
   }
-  const slug = safe(job.theme).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'search';
+  const slug = safe(job.title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'search';
   return new File([doc.output('blob')], `bible-${slug}.pdf`, { type: 'application/pdf' });
 }
