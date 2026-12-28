@@ -45,10 +45,12 @@ await ctx.route('https://api.anthropic.com/**', async (route) => {
   }
   const words = /<reader_words>\n([\s\S]*)\n<\/reader_words>/.exec(body.messages[0].content)?.[1];
   if (words) {
+    assert.equal(body.model, 'claude-sonnet-5-6');
     if (briefDown) return route.abort();
     return route.fulfill({ headers: cors, json: { id: 'b', type: 'message', role: 'assistant', model: body.model, stop_reason: 'end_turn', usage: { input_tokens: 400, output_tokens: 200 },
       content: [{ type: 'text', text: JSON.stringify({ title: 'Guidance for professionals at work', brief }) }] } });
   }
+  if (ref) assert.equal(body.model, 'claude-haiku-5-5');
   if (ref) briefs.add(/<looking_for>\n([\s\S]*)\n<\/looking_for>/.exec(body.messages[0].content)[1]);
   const h = hits[ref];
   await route.fulfill({ headers: cors, json: { id: 'm', type: 'message', role: 'assistant', model: body.model, stop_reason: ref && ref === refuse ? 'refusal' : 'end_turn', usage: { input_tokens: 1400, output_tokens: 120 },

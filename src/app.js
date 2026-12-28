@@ -244,7 +244,7 @@ $('new').onclick = () => { show('search'); $('theme').focus(); };
 $('open-settings').onclick = () => show('settings');
 $('form').oninput = estimate;
 // Step 1: turn the reader's words into a brief they can check. Nothing is searched yet.
-let draft = null;      // { words, list, label, usage }
+let draft = null;      // { words, list, label, spent }
 const limitValue = () => Number(document.querySelector('input[name=limit]:checked').value);
 function showReviewScope() {
   const { list, label } = draft, [lo, hi] = cents(list);
@@ -254,7 +254,7 @@ function showReviewScope() {
 $('limits').onchange = showReviewScope;
 $('again').onclick = () => {
   const job = shown;
-  draft = { words: job.words, list: job.chapters, label: job.scope, usage: { input: 0, output: 0 } };
+  draft = { words: job.words, list: job.chapters, label: job.scope, spent: 0 };
   $('theme').value = job.words || job.theme;
   $('title').value = job.title;
   $('brief').value = job.theme;
@@ -278,13 +278,13 @@ $('form').onsubmit = async (e) => {
   if (!words || !list.length || $('go').disabled) return;
   const key = getKey();
   if (!key) { show('settings'); $('key-status').textContent = 'Add your API key first. Your words are still under New search.'; return; }
-  const mine = draft = { words, list, label, usage: { input: 0, output: 0 } };
+  const mine = draft = { words, list, label, spent: 0 };
   $('go').disabled = true;
   $('form-status').textContent = 'Reading your description…';
   let out, note = 'This is how your words were understood. Change anything that is not right.';
   try {
     const res = await client(key).messages.create(buildBriefRequest(words), { maxRetries: 2 });
-    mine.usage = { input: res.usage.input_tokens, output: res.usage.output_tokens };
+    mine.spent = reviewCost(res.usage);
     out = readBrief(res);
   } catch (err) {
     const c = classify(err);
@@ -307,9 +307,9 @@ $('review-form').onsubmit = async (e) => {
   e.preventDefault();
   const title = $('title').value.trim(), theme = $('brief').value.trim();
   if (!title || !theme || !draft) return;
-  const { words, list, label, usage } = draft;
+  const { words, list, label, spent } = draft;
   draft = null;
-  const job = { id: crypto.randomUUID(), created: Date.now(), title, theme, words, scope: label, chapters: list, done: {}, failed: {}, usage, error: '', limit: limitValue(), needsPick: limitValue() > 0 };
+  const job = { id: crypto.randomUUID(), created: Date.now(), title, theme, words, scope: label, chapters: list, done: {}, failed: {}, usage: { input: 0, output: 0 }, reviewSpent: spent, error: '', limit: limitValue(), needsPick: limitValue() > 0 };
   if (run) job.error = 'Another search is running. Continue this one when it finishes.';
   jobs.unshift(job);
   await flush(job);

@@ -2,6 +2,11 @@
 export const MODEL = 'claude-haiku-5-5';
 export const PRICE = { input: 0.10 / 1e6, output: 0.50 / 1e6 }; // USD per token
 
+// The stronger model makes the two judgements that shape the whole search: the brief and the final choice.
+export const REVIEW_MODEL = 'claude-sonnet-5-6';
+const REVIEW_PRICE = { input: 2 / 1e6, output: 10 / 1e6 };
+export const reviewCost = (u) => (u?.input_tokens || 0) * REVIEW_PRICE.input + (u?.output_tokens || 0) * REVIEW_PRICE.output;
+
 export const SYSTEM = `You help a Bible reader find passages. You are given one chapter of the Bible (American Standard Version) and a description of what the reader is looking for. Report the passages in this chapter that genuinely match the description.
 
 Most chapters contain no match, and an empty list is the normal, correct answer for them. Never force a match. A few right passages are worth more than many doubtful ones.
@@ -40,6 +45,7 @@ export const SCHEMA = {
 export const BRIEF_SYSTEM = `A Bible reader has described, often by speaking aloud, what they want to find in the Bible. Their words may ramble, repeat, change direction, or contain mistakes from voice transcription. Turn them into a clear brief. Another reader will be given one chapter at a time with only your brief, and must decide which passages match.
 
 - brief: 1 to 5 plain sentences saying what to look for, and what does and does not count where that would be unclear. Keep every condition, limit and example the reader gave. Where they changed their mind, follow what they settled on. Fix obvious transcription mistakes, especially names. Do not add conditions they did not ask for, narrow the request, or name verses yourself. Describe the whole kind of thing they want first, then give their examples as examples only. If the request is broad, name several other kinds of instance that would also count, so that the search is not limited to the examples. If their words are already short and clear, keep them almost unchanged.
+- The other reader is quick and literal, and will read the brief afresh with every chapter. Make the line between a match and a near miss plain enough to apply without guessing.
 - title: a heading of at most 8 words, without a full stop.
 
 Write in the language the reader used.`;
@@ -53,7 +59,7 @@ export const BRIEF_SCHEMA = {
 
 export function buildBriefRequest(words) {
   return {
-    model: MODEL,
+    model: REVIEW_MODEL,
     max_tokens: 8000,
     system: BRIEF_SYSTEM,
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: BRIEF_SCHEMA } },
@@ -70,9 +76,6 @@ export function readBrief(res) {
 }
 
 // ---------- Final review: compare everything found and keep the strongest ----------
-export const REVIEW_MODEL = 'claude-sonnet-5-6';
-const REVIEW_PRICE = { input: 2 / 1e6, output: 10 / 1e6 };
-export const reviewCost = (u) => (u?.input_tokens || 0) * REVIEW_PRICE.input + (u?.output_tokens || 0) * REVIEW_PRICE.output;
 
 export const REVIEW_SYSTEM = `A Bible reader asked for passages of a certain kind. Assistants who each saw only one chapter have suggested candidates. They could not compare chapters, so the list contains weak matches, strained comparisons and repeats. Choose the final list the reader will study.
 

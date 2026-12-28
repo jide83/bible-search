@@ -1,5 +1,5 @@
 // Keeps the app and the Bible text on the device. BUILD is replaced at build time.
-const CACHE = 'bible-search-4c9e18e5ef10';
+const CACHE = 'bible-search-85583415a71d';
 const FILES = ['./', 'app.js', 'style.css', 'bible.json', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE)
