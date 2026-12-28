@@ -1,0 +1,19 @@
+{
+  "name": "bible-search",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test test/core.test.mjs",
+    "build": "node tools/build.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "esbuild": "^0.28.2",
+    "jspdf": "^4.2.1"
+  },
+  "type": "module"
+}

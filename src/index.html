@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.anthropic.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Bible Search</title>
+<meta name="description" content="Describe a theme and search every chapter of the Bible for it.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bible Search">
+<meta name="theme-color" content="#f6f7f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151a18" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <nav aria-label="Searches">
+    <button id="new" class="primary">New search</button>
+    <h2>Past searches</h2>
+    <ul id="history"></ul>
+    <p id="no-history" class="muted">Your searches will be kept here, on this device.</p>
+    <button id="open-settings" class="plain">Settings</button>
+  </nav>
+
+  <main>
+    <section id="view-search" hidden>
+      <h1>What are you looking for?</h1>
+      <p class="muted">Describe it in your own words. Every chapter is read on its own against your description.</p>
+      <form id="form">
+        <label for="theme" class="sr">Description</label>
+        <textarea id="theme" rows="4" maxlength="2000" placeholder="Every time a man expressed love to a woman" required></textarea>
+        <fieldset>
+          <legend>Where to look</legend>
+          <div class="segments">
+            <label><input type="radio" name="scope" value="all" checked><span>Whole Bible</span></label>
+            <label><input type="radio" name="scope" value="ot"><span>Old Testament</span></label>
+            <label><input type="radio" name="scope" value="nt"><span>New Testament</span></label>
+            <label><input type="radio" name="scope" value="books"><span>Choose books</span></label>
+          </div>
+          <div id="books" hidden></div>
+        </fieldset>
+        <div class="row">
+          <button class="primary big" id="go">Search</button>
+          <span id="estimate" class="muted"></span>
+        </div>
+      </form>
+    </section>
+
+    <section id="view-job" hidden>
+      <h1 id="job-theme"></h1>
+      <p id="job-meta" class="muted"></p>
+      <div id="progress" hidden>
+        <div class="bar" role="progressbar" aria-label="Chapters read" aria-valuemin="0" id="bar"><i id="fill"></i></div>
+        <p><span id="count"></span> <span id="now" class="muted"></span></p>
+        <p id="awake" class="muted"></p>
+      </div>
+      <p id="notice" role="alert" hidden></p>
+      <div class="row" id="actions">
+        <button id="pdf" class="primary">Save PDF</button>
+        <button id="stop">Pause</button>
+        <button id="resume" class="primary">Continue</button>
+        <button id="retry">Try missed chapters again</button>
+        <button id="delete" class="plain danger">Delete</button>
+      </div>
+      <div id="results" aria-live="off"></div>
+    </section>
+
+    <section id="view-settings" hidden>
+      <h1>Settings</h1>
+      <form id="key-form">
+        <label for="key">Claude API key</label>
+        <p class="muted">Create one at console.anthropic.com, and set a monthly spending limit there. The key is stored on this device only and is sent only to Anthropic.</p>
+        <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…">
+        <div class="row">
+          <button class="primary" id="save-key">Save and test key</button>
+          <button type="button" class="plain danger" id="remove-key">Remove key</button>
+        </div>
+        <p id="key-status" role="status"></p>
+      </form>
+      <p class="muted">Searches use Claude Haiku 5.5. Bible text: American Standard Version (1901), public domain.</p>
+    </section>
+  </main>
+</div>
+<script src="app.js" defer></script>
+</body>
+</html>
